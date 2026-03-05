@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Calendar access: required so the widget extension can read EventKit events. -->
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>This app's widget displays your next upcoming event from the Hearth calendar app.</string>
+
+    <!-- Allows the app to check whether the Hearth URL scheme can be opened. -->
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <!-- TODO: Replace with Hearth's actual registered URL scheme. -->
+        <string>hearth</string>
+    </array>
+
+    <key>UILaunchScreen</key>
+    <dict/>
+</dict>
+</plist>
