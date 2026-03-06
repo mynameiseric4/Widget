@@ -59,8 +59,8 @@ class LibraryService: ObservableObject {
 
         var params: [String: String] = [
             "utf8": "✓",
-            "name": cardNumber,
-            "user_pin": pin,
+            "user[barcode]": cardNumber,
+            "user[pin]": pin,
             "commit": "Log In"
         ]
         if let token = csrfToken {
@@ -73,15 +73,13 @@ class LibraryService: ObservableObject {
             throw LibraryError.networkError("Invalid response")
         }
 
-        // BiblioCommons redirects to dashboard on success
-        if httpResponse.statusCode == 200 || httpResponse.statusCode == 302 {
-            // Verify we have a session cookie
-            let cookies = HTTPCookieStorage.shared.cookies(for: URL(string: baseURL)!) ?? []
-            let hasSession = cookies.contains { $0.name.contains("session") || $0.name.contains("_bc_") || $0.name.contains("user") }
-            if hasSession || httpResponse.url?.path.contains("login") == false {
-                isAuthenticated = true
-                return
-            }
+        // After a successful login BiblioCommons redirects away from /user/login.
+        // URLSession follows redirects automatically, so check the final URL.
+        let finalPath = httpResponse.url?.path ?? ""
+        if (httpResponse.statusCode == 200 || httpResponse.statusCode == 302)
+            && !finalPath.contains("/user/login") {
+            isAuthenticated = true
+            return
         }
         throw LibraryError.loginFailed
     }
@@ -174,27 +172,27 @@ class LibraryService: ObservableObject {
     // MARK: - HTML/JSON Parsing Helpers
 
     private func extractCSRFToken(from html: String) -> String? {
-        // Look for <meta name="csrf-token" content="...">
-        let pattern = #"csrf-token["\s]+content=["\s]([^"]+)"#
-        if let range = html.range(of: pattern, options: .regularExpression) {
-            let match = String(html[range])
-            if let contentRange = match.range(of: #"content="([^"]+)"#, options: .regularExpression) {
-                let contentStr = String(match[contentRange])
-                return contentStr
-                    .replacingOccurrences(of: "content=\"", with: "")
-                    .replacingOccurrences(of: "\"", with: "")
-            }
-        }
-        // Also check input[name="authenticity_token"]
-        if let tokenRange = html.range(of: #"authenticity_token[^>]+value="([^"]+)"#, options: .regularExpression) {
-            let match = String(html[tokenRange])
-            if let valRange = match.range(of: #"value="([^"]+)"#, options: .regularExpression) {
-                return String(match[valRange])
-                    .replacingOccurrences(of: "value=\"", with: "")
-                    .replacingOccurrences(of: "\"", with: "")
-            }
-        }
+        // <meta name="csrf-token" content="TOKEN" />
+        let metaPattern = #"<meta[^>]+name="csrf-token"[^>]+content="([^"]+)""#
+        if let token = firstCapture(pattern: metaPattern, in: html) { return token }
+
+        // <meta content="TOKEN" name="csrf-token" /> (attribute order reversed)
+        let metaPattern2 = #"<meta[^>]+content="([^"]+)"[^>]+name="csrf-token""#
+        if let token = firstCapture(pattern: metaPattern2, in: html) { return token }
+
+        // <input name="authenticity_token" … value="TOKEN">
+        let inputPattern = #"<input[^>]+name="authenticity_token"[^>]+value="([^"]+)""#
+        if let token = firstCapture(pattern: inputPattern, in: html) { return token }
+
         return nil
+    }
+
+    private func firstCapture(pattern: String, in string: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: string, range: NSRange(string.startIndex..., in: string)),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: string) else { return nil }
+        return String(string[range])
     }
 
     private func extractBibIDFromJSON(_ data: Data) -> String? {
